@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>2026跨年倒计时 🎉</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            width: 100vw;
+            height: 100vh;
+            overflow: hidden;
+            background: #000;
+            font-family: "微软雅黑", "PingFang SC", sans-serif;
+        }
+        /* 星空背景 */
+        .stars { position: absolute; top: 0; left: 0; width: 100%; height: 100%; }
+        .star { position: absolute; border-radius: 50%; background: #fff; }
+        /* 年份/倒计时容器 */
+        .text-container {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            text-align: center;
+        }
+        .year, .countdown {
+            font-size: 12vw;
+            font-weight: bold;
+            background: linear-gradient(90deg, #ff0000, #00ff00, #0000ff, #ffff00);
+            -webkit-background-clip: text;
+            background-clip: text;
+            color: transparent;
+            text-shadow: 0 0 10px rgba(255,255,255,0.8);
+        }
+        /* 祝福语 */
+        .wish {
+            position: absolute;
+            color: #fff;
+            font-size: 5vw;
+            font-weight: bold;
+            text-shadow: 0 0 8px currentColor;
+            opacity: 0;
+            transition: opacity 0.5s;
+        }
+        /* 烟花画布 */
+        #fireworks { position: absolute; top: 0; left: 0; width: 100%; height: 100%; }
+    </style>
+</head>
+<body>
+    <div class="stars" id="stars"></div>
+    <div class="text-container" id="textContainer"></div>
+    <div id="wishContainer"></div>
+    <canvas id="fireworks"></canvas>
+
+    <script>
+        // 1. 星空背景初始化
+        const starsContainer = document.getElementById('stars');
+        const starCount = 300;
+        for (let i = 0; i < starCount; i++) {
+            const star = document.createElement('div');
+            star.className = 'star';
+            star.style.left = `${Math.random() * 100}vw`;
+            star.style.top = `${Math.random() * 100}vh`;
+            star.style.width = star.style.height = `${Math.random() * 2 + 1}px`;
+            // 星星闪烁动画
+            const duration = Math.random() * 2 + 1;
+            star.style.animation = `blink ${duration}s infinite alternate`;
+            starsContainer.appendChild(star);
+        }
+        // 添加星星闪烁动画
+        const style = document.createElement('style');
+        style.textContent = `
+            @keyframes blink {
+                from { opacity: 0.3; }
+                to { opacity: 1; }
+            }
+        `;
+        document.head.appendChild(style);
+
+        // 2. 文本状态控制（年份/倒计时）
+        const textContainer = document.getElementById('textContainer');
+        let state = 'start'; // start → showYear → countdown → showWishes
+        let countdownNum = 5;
+        let startTimestamp = Date.now();
+
+        // 3. 祝福语列表
+        const wishes = [
+            "新年快乐！", "万事顺遂！", "龙马精神！", "前程似锦！", "阖家幸福！",
+            "身体健康！", "财源广进！", "心想事成！", "平安喜乐！", "吉祥如意！"
+        ].flatMap(item => Array(10).fill(item)); // 生成100条
+        const wishContainer = document.getElementById('wishContainer');
+        let wishIndex = 0;
+
+        // 4. 烟花效果（Canvas实现）
+        const canvas = document.getElementById('fireworks');
+        const ctx = canvas.getContext('2d');
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+        let fireworks = [];
+        let particles = [];
+
+        // 烟花类
+        class Firework {
+            constructor(x) {
+                this.x = x;
+                this.y = canvas.height;
+                this.speed = Math.random() * 3 + 5;
+                this.color = `hsl(${Math.random() * 360}, 100%, 50%)`;
+            }
+            update() {
+                this.y -= this.speed;
+                return this.y > Math.random() * 200 + 100; // 到达顶点爆炸
+            }
+            draw() {
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, 3, 0, Math.PI * 2);
+                ctx.fillStyle = this.color;
+                ctx.fill();
+            }
+        }
+
+        // 烟花粒子类
+        class Particle {
+            constructor(x, y, color) {
+                this.x = x;
+                this.y = y;
+                this.vx = (Math.random() - 0.5) * 6;
+                this.vy = (Math.random() - 0.8) * 6;
+                this.color = color;
+                this.life = 60;
+                this.alpha = 1;
+            }
+            update() {
+                this.x += this.vx;
+                this.y += this.vy;
+                this.vy += 0.1; // 重力
+                this.life--;
+                this.alpha = this.life / 60;
+                return this.life > 0;
+            }
+            draw() {
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, 2, 0, Math.PI * 2);
+                ctx.fillStyle = `${this.color}${Math.floor(this.alpha * 255).toString(16)}`;
+                ctx.fill();
+            }
+        }
+
+        // 主动画循环
+        function animate() {
+            // 清屏
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // 状态控制
+            const elapsed = Date.now() - startTimestamp;
+            if (state === 'start') {
+                if (elapsed > 500) { // 初始等待0.5秒
+                    state = 'showYear';
+                    startTimestamp = Date.now();
+                    textContainer.innerHTML = '<div class="year">2026</div>';
+                }
+            } else if (state === 'showYear') {
+                // 2026渐显→停留→渐隐
+                const yearEl = textContainer.querySelector('.year');
+                if (elapsed < 1000) {
+                    yearEl.style.opacity = elapsed / 1000;
+                } else if (elapsed < 4000) {
+                    yearEl.style.opacity = 1;
+                } else {
+                    yearEl.style.opacity = 1 - (elapsed - 4000) / 1000;
+                    if (elapsed > 5000) {
+                        state = 'countdown';
+                        startTimestamp = Date.now();
+                        textContainer.innerHTML = `<div class="countdown">${countdownNum}</div>`;
+                    }
+                }
+            } else if (state === 'countdown') {
+                // 5-0倒计时
+                const countEl = textContainer.querySelector('.countdown');
+                if (elapsed > 1000) {
+                    countdownNum--;
+                    startTimestamp = Date.now();
+                    countEl.textContent = countdownNum;
+                    if (countdownNum < 0) {
+                        state = 'showWishes';
+                        startTimestamp = Date.now();
+                        textContainer.style.display = 'none';
+                        // 生成初始烟花
+                        for (let i = 0; i < 5; i++) {
+                            fireworks.push(new Firework(Math.random() * canvas.width));
+                        }
+                    }
+                }
+            } else if (state === 'showWishes') {
+                // 显示祝福语（0.3秒切换）
+                if (elapsed > 300) {
+                    // 创建新祝福语
+                    const wish = document.createElement('div');
+                    wish.className = 'wish';
+                    wish.textContent = wishes[wishIndex % wishes.length];
+                    wish.style.left = `${Math.random() * 80 + 10}vw`;
+                    wish.style.top = `${Math.random() * 60 + 20}vh`;
+                    wish.style.transform = `rotate(${Math.random() * 10 - 5}deg)`;
+                    wish.style.color = `hsl(${Math.random() * 360}, 100%, 70%)`;
+                    wishContainer.appendChild(wish);
+                    // 淡入
+                    setTimeout(() => { wish.style.opacity = 1; }, 10);
+                    // 3秒后淡出并移除
+                    setTimeout(() => {
+                        wish.style.opacity = 0;
+                        setTimeout(() => wish.remove(), 500);
+                    }, 3000);
+
+                    wishIndex++;
+                    startTimestamp = Date.now();
+                }
+
+                // 生成新烟花
+                if (Math.random() < 0.05) {
+                    fireworks.push(new Firework(Math.random() * canvas.width));
+                }
+            }
+
+            // 更新并绘制烟花
+            for (let i = fireworks.length - 1; i >= 0; i--) {
+                const firework = fireworks[i];
+                if (!firework.update()) {
+                    // 爆炸生成粒子
+                    for (let j = 0; j < 30; j++) {
+                        particles.push(new Particle(firework.x, firework.y, firework.color));
+                    }
+                    fireworks.splice(i, 1);
+                } else {
+                    firework.draw();
+                }
+            }
+
+            // 更新并绘制粒子
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const particle = particles[i];
+                if (!particle.update()) {
+                    particles.splice(i, 1);
+                } else {
+                    particle.draw();
+                }
+            }
+
+            requestAnimationFrame(animate);
+        }
+
+        // 窗口自适应
+        window.addEventListener('resize', () => {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        });
+
+        // 启动动画
+        animate();
+    </script>
+</body>
+</html>
